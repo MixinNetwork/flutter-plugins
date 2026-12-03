@@ -29,16 +29,26 @@ class Pasteboard {
   static Future<void> writeImage(Uint8List? image) =>
       pasteboard.writeImage(image);
 
-  /// available on Desktop, Android.
+  /// available on Desktop, iOS, Android.
   ///
   /// Android: paths are content uris, must read by content resolver.
+  ///
+  /// iOS: returns local file URL paths when available; image-only clipboard
+  /// contents may not expose file paths.
   ///
   /// Get files from system pasteboard.
   static Future<List<String>> files() => pasteboard.files();
 
-  /// Only available on desktop platforms.
+  /// available on Desktop, iOS, Android.
   ///
   /// Set files to system pasteboard.
+  ///
+  /// Android: requires FileProvider (`${applicationId}.provider`) as documented
+  /// in the README. Returns `false` if FileProvider is missing or a path is
+  /// invalid.
+  ///
+  /// iOS: decodable images are written via `UIPasteboard.images`; other files
+  /// use `NSItemProvider` / `setItems`.
   static Future<bool> writeFiles(List<String> files) =>
       pasteboard.writeFiles(files);
 
