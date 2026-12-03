@@ -7,6 +7,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.FileProvider
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
@@ -15,6 +17,7 @@ import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -29,6 +32,7 @@ class PasteboardPlugin : FlutterPlugin, MethodCallHandler {
     private lateinit var channel: MethodChannel
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
         channel = MethodChannel(flutterPluginBinding.binaryMessenger, "pasteboard")
@@ -53,16 +57,18 @@ class PasteboardPlugin : FlutterPlugin, MethodCallHandler {
             }
 
             "files" -> {
-                manager.primaryClip?.run {
-                    if (itemCount == 0) result.success(null)
-                    val files: MutableList<String> = mutableListOf()
-                    for (i in 0 until itemCount) {
-                        getItemAt(i).uri?.let {
-                            files.add(it.toString())
-                        }
-                    }
-                    result.success(files)
+                val primaryClip = manager.primaryClip
+                if (primaryClip == null || primaryClip.itemCount == 0) {
+                    result.success(null)
+                    return
                 }
+                val files: MutableList<String> = mutableListOf()
+                for (i in 0 until primaryClip.itemCount) {
+                    primaryClip.getItemAt(i).uri?.let {
+                        files.add(it.toString())
+                    }
+                }
+                result.success(if (files.isEmpty()) null else files)
             }
 
             "html" -> result.success(first?.htmlText)
@@ -72,16 +78,40 @@ class PasteboardPlugin : FlutterPlugin, MethodCallHandler {
                     "Missing Arguments",
                     null,
                 )
-                val clip: ClipData? = null
-                for (i in args) {
-                    val uri = Uri.parse(i)
-                    clip ?: ClipData.newUri(cr, "files", uri)
-                    clip?.addItem(ClipData.Item(uri))
+                if (args.isEmpty()) {
+                    return result.error("EmptyArgs", "No files to write", null)
                 }
-                clip?.let {
-                    manager.setPrimaryClip(it)
+
+                executor.execute {
+                    try {
+                        var clipData: ClipData? = null
+                        for (path in args) {
+                            val uri = uriForPath(path)
+                            if (clipData == null) {
+                                clipData = ClipData.newUri(cr, "files", uri)
+                            } else {
+                                clipData.addItem(ClipData.Item(uri))
+                            }
+                        }
+                        val builtClip = clipData
+                            ?: throw IllegalStateException("Failed to build clip data")
+                        manager.setPrimaryClip(builtClip)
+                        postResult { result.success(null) }
+                    } catch (e: FileNotFoundException) {
+                        postResult { result.error("FileNotFound", e.message, null) }
+                    } catch (e: IllegalArgumentException) {
+                        postResult {
+                            result.error(
+                                "FileProviderError",
+                                "FileProvider not configured or path not allowed. " +
+                                    "Add ${context.packageName}.provider to AndroidManifest.xml.",
+                                e.message,
+                            )
+                        }
+                    } catch (e: Exception) {
+                        postResult { result.error("Error", "Failed to write files", e.message) }
+                    }
                 }
-                result.success(null)
             }
 
             "writeImage" -> {
@@ -117,6 +147,39 @@ class PasteboardPlugin : FlutterPlugin, MethodCallHandler {
             }
 
             else -> result.notImplemented()
+        }
+    }
+
+    private fun postResult(action: () -> Unit) {
+        mainHandler.post(action)
+    }
+
+    private fun uriForPath(path: String): Uri {
+        val parsed = Uri.parse(path)
+        when (parsed.scheme) {
+            "content", "android.resource" -> return parsed
+            "file" -> {
+                val file = File(parsed.path ?: path)
+                if (!file.exists() || !file.isFile) {
+                    throw FileNotFoundException("File not found: $path")
+                }
+                return FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.provider",
+                    file,
+                )
+            }
+            else -> {
+                val file = File(path)
+                if (!file.exists() || !file.isFile) {
+                    throw FileNotFoundException("File not found: $path")
+                }
+                return FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.provider",
+                    file,
+                )
+            }
         }
     }
 

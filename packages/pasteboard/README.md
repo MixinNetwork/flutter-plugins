@@ -4,14 +4,16 @@
 
 A Flutter plugin that allows reading images and files from the clipboard and writing files to the clipboard.
 
-| Platform | Supported | Requires Setup |
-|----------|---------- |--------------- |
-| Windows  | ✅        | No             |
-| Linux    | ✅        | No             |
-| macOS    | ✅        | No             |
-| iOS      | ✅        | No             |
-| Web      | ✅        | No             |
-| Android  | ✅        | Yes            |
+| Platform | Supported | `writeFiles` | Requires Setup |
+|----------|---------- |------------- |--------------- |
+| Windows  | ✅        | ✅           | No             |
+| Linux    | ✅        | ✅           | No             |
+| macOS    | ✅        | ✅           | No             |
+| iOS      | ✅        | ✅           | No             |
+| Web      | ✅        | ❌           | No             |
+| Android  | ✅        | ✅           | Yes            |
+
+`Pasteboard.writeFiles` is supported on desktop, **iOS**, and **Android**. On Android, FileProvider setup below is required.
 
 ## Getting Started
 
