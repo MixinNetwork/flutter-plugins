@@ -67,6 +67,12 @@ To use this package on Android without errors, follow these steps:
     <external-path
         name="external_files"
         path="." />
+    <cache-path
+        name="cache"
+        path="." />
+    <files-path
+        name="files"
+        path="." />
 </paths>
 ```
 

@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.FileProvider
@@ -89,6 +90,8 @@ class PasteboardPlugin : FlutterPlugin, MethodCallHandler {
                             val uri = uriForPath(path)
                             if (clipData == null) {
                                 clipData = ClipData.newUri(cr, "files", uri)
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                clipData.addItem(cr, ClipData.Item(uri))
                             } else {
                                 clipData.addItem(ClipData.Item(uri))
                             }
@@ -156,31 +159,22 @@ class PasteboardPlugin : FlutterPlugin, MethodCallHandler {
 
     private fun uriForPath(path: String): Uri {
         val parsed = Uri.parse(path)
-        when (parsed.scheme) {
-            "content", "android.resource" -> return parsed
-            "file" -> {
-                val file = File(parsed.path ?: path)
-                if (!file.exists() || !file.isFile) {
-                    throw FileNotFoundException("File not found: $path")
-                }
-                return FileProvider.getUriForFile(
-                    context,
-                    "${context.packageName}.provider",
-                    file,
-                )
-            }
-            else -> {
-                val file = File(path)
-                if (!file.exists() || !file.isFile) {
-                    throw FileNotFoundException("File not found: $path")
-                }
-                return FileProvider.getUriForFile(
-                    context,
-                    "${context.packageName}.provider",
-                    file,
-                )
-            }
+        return when (parsed.scheme) {
+            "content", "android.resource" -> parsed
+            "file" -> fileToContentUri(File(parsed.path ?: path), path)
+            else -> fileToContentUri(File(path), path)
         }
+    }
+
+    private fun fileToContentUri(file: File, originalPath: String): Uri {
+        if (!file.exists() || !file.isFile) {
+            throw FileNotFoundException("File not found: $originalPath")
+        }
+        return FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.provider",
+            file,
+        )
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {

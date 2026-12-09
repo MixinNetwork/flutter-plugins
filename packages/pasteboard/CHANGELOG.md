@@ -1,8 +1,3 @@
-## 0.6.3
-
-- iOS: Implement `Pasteboard.writeFiles` for images (`UIPasteboard.images`) and other files (`NSItemProvider` / `setItems`), and read back local file URL paths from `Pasteboard.files` when available.
-- Android: Fix `Pasteboard.writeFiles` so multiple paths are written via FileProvider URIs and `ClipData` (the previous implementation never assigned the clip). Return clear errors when a file is missing or FileProvider is not configured.
-
 ## 0.6.2
 
 - Linux: Read pasted files through the FileTransfer portal inside Flatpak sandboxes, so `Pasteboard.files` returns accessible paths for files the app has no direct permission to. Falls back to `text/uri-list` when the portal cannot provide them. ([#561](https://github.com/MixinNetwork/flutter-plugins/pull/561); thanks [Henry-Hiles](https://github.com/Henry-Hiles))

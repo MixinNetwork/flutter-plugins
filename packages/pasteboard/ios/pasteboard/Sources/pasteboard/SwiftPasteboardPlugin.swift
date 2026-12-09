@@ -8,7 +8,6 @@ public class PasteboardPlugin: NSObject, FlutterPlugin {
   // data, so image and writeImage run off the main thread, in call order.
   private static let queue = DispatchQueue(label: "one.mixin.pasteboard", qos: .userInitiated)
 
-  private static let imagePasteboardType = kUTTypePNG as String
   private static let fileURLPasteboardType = kUTTypeFileURL as String
 
   public static func register(with registrar: FlutterPluginRegistrar) {
@@ -49,19 +48,18 @@ public class PasteboardPlugin: NSObject, FlutterPlugin {
 
   func files(result: @escaping FlutterResult, pasteboard: UIPasteboard = .general) {
     Self.queue.async {
-      var paths: [String] = []
-
-      if #available(iOS 10.0, *) {
-        if let urls = pasteboard.urls {
-          for url in urls where url.isFileURL {
-            paths.append(url.path)
-          }
-        }
+      guard pasteboard.contains(pasteboardTypes: [Self.fileURLPasteboardType]) else {
+        DispatchQueue.main.async { result(nil) }
+        return
       }
 
-      if paths.isEmpty {
-        for item in pasteboard.items {
-          if let url = self.fileURL(from: item) {
+      var paths: [String] = []
+      if let values = pasteboard.values(
+        forPasteboardType: Self.fileURLPasteboardType,
+        inItemSet: nil
+      ) {
+        for value in values {
+          if let url = self.fileURL(from: value) {
             paths.append(url.path)
           }
         }
@@ -90,10 +88,7 @@ public class PasteboardPlugin: NSObject, FlutterPlugin {
       return FlutterError(code: "0", message: "files is empty", details: nil)
     }
 
-    var images: [UIImage] = []
     var providers: [NSItemProvider] = []
-    var items: [[String: Any]] = []
-    var allImages = true
 
     for path in files {
       var isDirectory: ObjCBool = false
@@ -105,7 +100,6 @@ public class PasteboardPlugin: NSObject, FlutterPlugin {
       }
 
       let url = URL(fileURLWithPath: path)
-      // Prefer contentsOf: (iOS 8+) over object: UIImage (iOS 11+) for deployment target 9.0.
       guard let provider = NSItemProvider(contentsOf: url) else {
         return FlutterError(
           code: "0",
@@ -114,47 +108,18 @@ public class PasteboardPlugin: NSObject, FlutterPlugin {
         )
       }
       providers.append(provider)
-
-      if let image = UIImage(contentsOfFile: path) {
-        images.append(image)
-        if let pngData = image.pngData() {
-          items.append([Self.imagePasteboardType: pngData])
-        } else {
-          items.append([Self.fileURLPasteboardType: url])
-        }
-      } else {
-        allImages = false
-        items.append([Self.fileURLPasteboardType: url])
-      }
     }
 
-    if allImages, !images.isEmpty {
-      if #available(iOS 10.0, *) {
-        pasteboard.images = images
-      } else {
-        // `images` is iOS 10+; fall back to PNG pasteboard items on iOS 9.
-        pasteboard.items = images.compactMap { image in
-          guard let data = image.pngData() else { return nil }
-          return [Self.imagePasteboardType: data]
-        }
-      }
-      return nil
-    }
-
-    if #available(iOS 11.0, *), providers.count == files.count {
+    if #available(iOS 11.0, *) {
       pasteboard.itemProviders = providers
       return nil
-    }
-
-    guard !items.isEmpty else {
-      return FlutterError(code: "0", message: "no pasteboard items to write", details: nil)
-    }
-    if #available(iOS 10.0, *) {
-      pasteboard.setItems(items)
     } else {
-      pasteboard.items = items
+      return FlutterError(
+        code: "0",
+        message: "writeFiles requires iOS 11.0 or later",
+        details: nil
+      )
     }
-    return nil
   }
 
   private func writeImageToPasteboard(_ data: Data, result: @escaping FlutterResult) {
@@ -164,19 +129,19 @@ public class PasteboardPlugin: NSObject, FlutterPlugin {
     }
   }
 
-  private func fileURL(from item: [String: Any]) -> URL? {
-    if let url = item[Self.fileURLPasteboardType] as? URL, url.isFileURL {
+  private func fileURL(from value: Any) -> URL? {
+    if let url = value as? URL, url.isFileURL {
       return url
     }
-    if let url = item[Self.fileURLPasteboardType] as? NSURL, url.isFileURL {
+    if let url = value as? NSURL, url.isFileURL {
       return url as URL
     }
-    if let data = item[Self.fileURLPasteboardType] as? Data,
+    if let data = value as? Data,
        let url = URL(dataRepresentation: data, relativeTo: nil),
        url.isFileURL {
       return url
     }
-    if let string = item[Self.fileURLPasteboardType] as? String,
+    if let string = value as? String,
        let url = URL(string: string),
        url.isFileURL {
       return url
