@@ -9,10 +9,15 @@ let package = Package(
   products: [
     .library(name: "desktop-multi-window", targets: ["desktop_multi_window"])
   ],
-  dependencies: [],
+  dependencies: [
+    .package(name: "FlutterFramework", path: "../FlutterFramework")
+  ],
   targets: [
     .target(
-      name: "desktop_multi_window"
+      name: "desktop_multi_window",
+      dependencies: [
+        .product(name: "FlutterFramework", package: "FlutterFramework")
+      ]
     )
   ]
 )
